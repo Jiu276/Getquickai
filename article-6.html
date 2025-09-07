@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Building Your First RAG Application: A Step-by-Step Tutorial - Getquickai</title>
+    <link rel="stylesheet" href="article-template.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <nav class="navbar">
+            <div class="container">
+                <div class="nav-wrapper">
+                    <a href="index.html" class="logo">
+                        <i class="fas fa-robot"></i>
+                        <span>Getquickai</span>
+                    </a>
+                    <div class="nav-menu">
+                        <a href="index.html" class="nav-link">Home</a>
+                        <a href="index.html#blog" class="nav-link">Blog</a>
+                        <a href="index.html#products" class="nav-link">Products</a>
+                        <a href="index.html#about" class="nav-link">About</a>
+                        <a href="index.html#contact" class="nav-link">Contact</a>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Article Header -->
+    <section class="article-header">
+        <div class="container">
+            <h1 class="article-title">Building Your First RAG Application: A Step-by-Step Tutorial</h1>
+            <div class="article-meta">
+                <span><i class="fas fa-calendar"></i> March 15, 2025</span>
+                <span><i class="fas fa-user"></i> David Kim</span>
+                <span><i class="fas fa-folder"></i> Tutorials</span>
+                <span><i class="fas fa-clock"></i> 20 min read</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Article Content -->
+    <article class="article-container">
+        <img src="https://images.unsplash.com/photo-1555255707-c07966088b7b?w=1200&h=600&fit=crop" alt="RAG Development" class="article-featured-image">
+        
+        <div class="article-content">
+            <p>Retrieval-Augmented Generation (RAG) has emerged as one of the most practical applications of Large Language Models (LLMs) in production systems. By combining the power of semantic search with generative AI, RAG applications can provide accurate, contextual responses based on your specific data. This comprehensive tutorial will guide you through building a production-ready RAG application from scratch, covering everything from basic concepts to advanced optimization techniques.</p>
+
+            <h2>Understanding RAG: The Foundation</h2>
+            
+            <p>Traditional LLMs, despite their impressive capabilities, face two critical limitations: their knowledge is frozen at training time, and they lack access to proprietary or specialized information. RAG solves both problems by dynamically retrieving relevant information from a knowledge base and using it to generate informed responses.</p>
+            
+            <p>Think of RAG as giving an LLM access to a vast library. Instead of relying solely on memorized information, the model can look up specific facts, figures, and context before formulating its response. This approach dramatically reduces hallucinations and ensures responses are grounded in your actual data.</p>
+            
+            <h3>The RAG Pipeline</h3>
+            
+            <p>A typical RAG system consists of two main phases:</p>
+            
+            <p><strong>Indexing Phase (Offline):</strong></p>
+            <ol>
+                <li>Load documents from various sources</li>
+                <li>Split documents into manageable chunks</li>
+                <li>Generate embeddings for each chunk</li>
+                <li>Store embeddings in a vector database</li>
+            </ol>
+            
+            <p><strong>Querying Phase (Online):</strong></p>
+            <ol>
+                <li>Convert user query to embedding</li>
+                <li>Search vector database for similar chunks</li>
+                <li>Retrieve relevant documents</li>
+                <li>Construct prompt with context</li>
+                <li>Generate response using LLM</li>
+            </ol>
+
+            <div class="highlight-box">
+                <h4>Prerequisites for This Tutorial:</h4>
+                <ul>
+                    <li>Python 3.8 or higher</li>
+                    <li>Basic understanding of Python programming</li>
+                    <li>OpenAI API key (or alternative LLM provider)</li>
+                    <li>About 2GB of free disk space</li>
+                    <li>Basic familiarity with command line</li>
+                </ul>
+            </div>
+
+            <h2>Setting Up Your Development Environment</h2>
+            
+            <p>Let's start by creating a robust development environment for our RAG application. We'll use modern Python tools and best practices to ensure a smooth development experience.</p>
+            
+            <div class="code-block">
+# Create project directory and virtual environment
+mkdir rag-application
+cd rag-application
+python -m venv venv
+
+# Activate virtual environment
+# On Windows:
+venv\Scripts\activate
+# On Mac/Linux:
+source venv/bin/activate
+
+# Install required packages
+pip install langchain openai chromadb tiktoken
+pip install pypdf python-dotenv fastapi uvicorn
+pip install sentence-transformers numpy
+
+# Create project structure
+mkdir -p src/data src/models src/utils
+touch src/__init__.py src/main.py
+touch .env .gitignore requirements.txt
+            </div>
+            
+            <p>Now, let's set up our environment variables for secure API key management:</p>
+            
+            <div class="code-block">
+# .env file
+OPENAI_API_KEY=your-api-key-here
+EMBEDDING_MODEL=text-embedding-ada-002
+LLM_MODEL=gpt-4
+CHUNK_SIZE=1000
+CHUNK_OVERLAP=200
+VECTOR_DB_PATH=./chroma_db
+            </div>
+
+            <h2>Building the Document Processing Pipeline</h2>
+            
+            <p>The quality of your RAG application depends heavily on how well you process and chunk your documents. Let's create a robust document processing system that handles various file formats and implements intelligent chunking strategies.</p>
+            
+            <h3>Document Loader Implementation</h3>
+            
+            <div class="code-block">
+# src/utils/document_loader.py
+import os
+from typing import List, Dict
+from langchain.document_loaders import (
+    PyPDFLoader,
+    TextLoader,
+    UnstructuredWordDocumentLoader,
+    CSVLoader
+)
+from langchain.schema import Document
+
+class DocumentProcessor:
+    def __init__(self, data_path: str):
+        self.data_path = data_path
+        self.loaders = {
+            '.pdf': PyPDFLoader,
+            '.txt': TextLoader,
+            '.docx': UnstructuredWordDocumentLoader,
+            '.csv': CSVLoader
+        }
+    
+    def load_documents(self) -> List[Document]:
+        """Load all documents from the data directory"""
+        documents = []
+        
+        for root, dirs, files in os.walk(self.data_path):
+            for file in files:
+                file_path = os.path.join(root, file)
+                ext = os.path.splitext(file)[1].lower()
+                
+                if ext in self.loaders:
+                    try:
+                        loader = self.loaders[ext](file_path)
+                        docs = loader.load()
+                        # Add metadata
+                        for doc in docs:
+                            doc.metadata['source'] = file_path
+                            doc.metadata['file_type'] = ext
+                        documents.extend(docs)
+                        print(f"Loaded {len(docs)} documents from {file}")
+                    except Exception as e:
+                        print(f"Error loading {file}: {str(e)}")
+        
+        return documents
+    
+    def preprocess_documents(self, documents: List[Document]) -> List[Document]:
+        """Clean and preprocess documents"""
+        processed_docs = []
+        
+        for doc in documents:
+            # Remove extra whitespace
+            content = ' '.join(doc.page_content.split())
+            
+            # Remove special characters that might interfere
+            content = content.replace('\x00', '')
+            
+            # Create new document with cleaned content
+            processed_doc = Document(
+                page_content=content,
+                metadata=doc.metadata
+            )
+            processed_docs.append(processed_doc)
+        
+        return processed_docs
+            </div>
+            
+            <h3>Intelligent Text Chunking</h3>
+            
+            <p>Chunking strategy significantly impacts RAG performance. Too small chunks lack context; too large chunks reduce precision. Let's implement an intelligent chunking system that preserves semantic boundaries.</p>
+            
+            <div class="code-block">
+# src/utils/text_chunker.py
+from typing import List
+from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain.schema import Document
+import tiktoken
+
+class SmartChunker:
+    def __init__(self, chunk_size: int = 1000, chunk_overlap: int = 200):
+        self.chunk_size = chunk_size
+        self.chunk_overlap = chunk_overlap
+        self.tokenizer = tiktoken.get_encoding("cl100k_base")
+        
+    def chunk_documents(self, documents: List[Document]) -> List[Document]:
+        """Split documents into semantic chunks"""
+        
+        # Create splitter with custom separators
+        text_splitter = RecursiveCharacterTextSplitter(
+            chunk_size=self.chunk_size,
+            chunk_overlap=self.chunk_overlap,
+            length_function=self._token_length,
+            separators=["\n\n", "\n", ". ", " ", ""],
+            keep_separator=True
+        )
+        
+        chunked_docs = []
+        for doc in documents:
+            chunks = text_splitter.split_text(doc.page_content)
+            
+            for i, chunk in enumerate(chunks):
+                # Create new document for each chunk
+                chunk_doc = Document(
+                    page_content=chunk,
+                    metadata={
+                        **doc.metadata,
+                        'chunk_index': i,
+                        'total_chunks': len(chunks),
+                        'token_count': self._token_length(chunk)
+                    }
+                )
+                chunked_docs.append(chunk_doc)
+        
+        return chunked_docs
+    
+    def _token_length(self, text: str) -> int:
+        """Calculate token length for better chunk sizing"""
+        return len(self.tokenizer.encode(text))
+    
+    def adaptive_chunking(self, text: str, max_tokens: int = 1000) -> List[str]:
+        """Adaptive chunking based on content structure"""
+        # Split by paragraphs first
+        paragraphs = text.split('\n\n')
+        chunks = []
+        current_chunk = ""
+        current_tokens = 0
+        
+        for para in paragraphs:
+            para_tokens = self._token_length(para)
+            
+            if current_tokens + para_tokens <= max_tokens:
+                current_chunk += para + "\n\n"
+                current_tokens += para_tokens
+            else:
+                if current_chunk:
+                    chunks.append(current_chunk.strip())
+                
+                if para_tokens <= max_tokens:
+                    current_chunk = para + "\n\n"
+                    current_tokens = para_tokens
+                else:
+                    # Split large paragraph
+                    sub_chunks = self._split_large_paragraph(para, max_tokens)
+                    chunks.extend(sub_chunks[:-1])
+                    current_chunk = sub_chunks[-1] + "\n\n"
+                    current_tokens = self._token_length(sub_chunks[-1])
+        
+        if current_chunk:
+            chunks.append(current_chunk.strip())
+        
+        return chunks
+    
+    def _split_large_paragraph(self, para: str, max_tokens: int) -> List[str]:
+        """Split large paragraphs intelligently"""
+        sentences = para.split('. ')
+        chunks = []
+        current = ""
+        
+        for sent in sentences:
+            if self._token_length(current + sent) <= max_tokens:
+                current += sent + ". "
+            else:
+                if current:
+                    chunks.append(current.strip())
+                current = sent + ". "
+        
+        if current:
+            chunks.append(current.strip())
+        
+        return chunks
+            </div>
+
+            <h2>Implementing Vector Storage and Retrieval</h2>
+            
+            <p>Vector databases are the backbone of RAG systems. They enable semantic search by storing and efficiently querying high-dimensional embeddings. Let's implement a robust vector storage system using ChromaDB.</p>
+            
+            <h3>Vector Database Manager</h3>
+            
+            <div class="code-block">
+# src/models/vector_store.py
+import chromadb
+from chromadb.config import Settings
+from typing import List, Dict, Optional
+from langchain.embeddings import OpenAIEmbeddings
+from langchain.vectorstores import Chroma
+from langchain.schema import Document
+import numpy as np
+
+class VectorStoreManager:
+    def __init__(self, persist_directory: str, embedding_model: str):
+        self.persist_directory = persist_directory
+        self.embedding_model = embedding_model
+        self.embeddings = OpenAIEmbeddings(model=embedding_model)
+        self.vector_store = None
+        
+    def create_vector_store(self, documents: List[Document]) -> Chroma:
+        """Create and persist vector store from documents"""
+        
+        print(f"Creating vector store with {len(documents)} documents...")
+        
+        # Create Chroma vector store
+        self.vector_store = Chroma.from_documents(
+            documents=documents,
+            embedding=self.embeddings,
+            persist_directory=self.persist_directory,
+            collection_metadata={"hnsw:space": "cosine"}
+        )
+        
+        # Persist to disk
+        self.vector_store.persist()
+        print(f"Vector store created and persisted to {self.persist_directory}")
+        
+        return self.vector_store
+    
+    def load_vector_store(self) -> Chroma:
+        """Load existing vector store from disk"""
+        
+        self.vector_store = Chroma(
+            persist_directory=self.persist_directory,
+            embedding_function=self.embeddings
+        )
+        
+        return self.vector_store
+    
+    def add_documents(self, documents: List[Document]):
+        """Add new documents to existing vector store"""
+        
+        if not self.vector_store:
+            raise ValueError("Vector store not initialized")
+        
+        self.vector_store.add_documents(documents)
+        self.vector_store.persist()
+        
+    def similarity_search(
+        self, 
+        query: str, 
+        k: int = 5,
+        filter_dict: Optional[Dict] = None
+    ) -> List[Document]:
+        """Perform similarity search with optional filtering"""
+        
+        if not self.vector_store:
+            self.load_vector_store()
+        
+        if filter_dict:
+            docs = self.vector_store.similarity_search(
+                query=query,
+                k=k,
+                filter=filter_dict
+            )
+        else:
+            docs = self.vector_store.similarity_search(query=query, k=k)
+        
+        return docs
+    
+    def similarity_search_with_score(
+        self, 
+        query: str, 
+        k: int = 5,
+        score_threshold: float = 0.7
+    ) -> List[tuple]:
+        """Search with relevance scores for better control"""
+        
+        if not self.vector_store:
+            self.load_vector_store()
+        
+        docs_and_scores = self.vector_store.similarity_search_with_score(
+            query=query,
+            k=k
+        )
+        
+        # Filter by score threshold
+        filtered_results = [
+            (doc, score) for doc, score in docs_and_scores 
+            if score >= score_threshold
+        ]
+        
+        return filtered_results
+    
+    def max_marginal_relevance_search(
+        self, 
+        query: str, 
+        k: int = 5,
+        fetch_k: int = 20,
+        lambda_mult: float = 0.5
+    ) -> List[Document]:
+        """MMR search for diverse results"""
+        
+        if not self.vector_store:
+            self.load_vector_store()
+        
+        docs = self.vector_store.max_marginal_relevance_search(
+            query=query,
+            k=k,
+            fetch_k=fetch_k,
+            lambda_mult=lambda_mult
+        )
+        
+        return docs
+            </div>
+
+            <h2>Building the RAG Chain</h2>
+            
+            <p>Now let's combine everything into a sophisticated RAG chain that handles queries intelligently and generates high-quality responses.</p>
+            
+            <h3>RAG Application Core</h3>
+            
+            <div class="code-block">
+# src/models/rag_chain.py
+from langchain.chat_models import ChatOpenAI
+from langchain.chains import RetrievalQA
+from langchain.prompts import PromptTemplate
+from langchain.callbacks import StreamingStdOutCallbackHandler
+from typing import List, Dict, Optional
+import json
+
+class RAGApplication:
+    def __init__(
+        self,
+        vector_store_manager,
+        llm_model: str = "gpt-4",
+        temperature: float = 0.7
+    ):
+        self.vector_store_manager = vector_store_manager
+        self.llm = ChatOpenAI(
+            model=llm_model,
+            temperature=temperature,
+            streaming=True,
+            callbacks=[StreamingStdOutCallbackHandler()]
+        )
+        
+        # Create custom prompt template
+        self.prompt_template = """You are a helpful AI assistant with access to a knowledge base. 
+Use the following context to answer the question. If you cannot find the answer in the context, 
+say so honestly and suggest what additional information might be helpful.
+
+Context:
+{context}
+
+Question: {question}
+
+Please provide a detailed and accurate answer based on the context provided. If you're making any 
+inferences, clearly state that they are inferences. Include relevant quotes from the context when appropriate.
+
+Answer:"""
+        
+        self.qa_prompt = PromptTemplate(
+            template=self.prompt_template,
+            input_variables=["context", "question"]
+        )
+        
+    def create_qa_chain(self):
+        """Create the question-answering chain"""
+        
+        retriever = self.vector_store_manager.vector_store.as_retriever(
+            search_type="mmr",
+            search_kwargs={
+                "k": 5,
+                "fetch_k": 20,
+                "lambda_mult": 0.5
+            }
+        )
+        
+        self.qa_chain = RetrievalQA.from_chain_type(
+            llm=self.llm,
+            chain_type="stuff",
+            retriever=retriever,
+            return_source_documents=True,
+            chain_type_kwargs={"prompt": self.qa_prompt}
+        )
+        
+        return self.qa_chain
+    
+    def query(self, question: str) -> Dict:
+        """Process a user query and return response with sources"""
+        
+        if not hasattr(self, 'qa_chain'):
+            self.create_qa_chain()
+        
+        # Get response
+        result = self.qa_chain({"query": question})
+        
+        # Format response with sources
+        response = {
+            "answer": result["result"],
+            "sources": []
+        }
+        
+        # Extract source information
+        for doc in result.get("source_documents", []):
+            source_info = {
+                "content": doc.page_content[:200] + "...",
+                "metadata": doc.metadata
+            }
+            response["sources"].append(source_info)
+        
+        return response
+    
+    def query_with_context(
+        self, 
+        question: str, 
+        conversation_history: List[Dict] = None
+    ) -> Dict:
+        """Query with conversation context for follow-up questions"""
+        
+        # Build context from conversation history
+        context_prompt = ""
+        if conversation_history:
+            context_prompt = "Previous conversation:\n"
+            for entry in conversation_history[-3:]:  # Last 3 exchanges
+                context_prompt += f"User: {entry['question']}\n"
+                context_prompt += f"Assistant: {entry['answer'][:200]}...\n\n"
+        
+        # Modify question with context
+        enhanced_question = f"{context_prompt}Current question: {question}"
+        
+        return self.query(enhanced_question)
+    
+    def hybrid_search(
+        self, 
+        question: str,
+        keyword_weight: float = 0.3
+    ) -> Dict:
+        """Combine semantic and keyword search for better results"""
+        
+        # Semantic search
+        semantic_docs = self.vector_store_manager.similarity_search(
+            question, k=3
+        )
+        
+        # Keyword search (simplified - in production, use BM25)
+        keywords = question.lower().split()
+        keyword_docs = []
+        
+        all_docs = self.vector_store_manager.vector_store.get()
+        for doc in all_docs['documents']:
+            score = sum(1 for kw in keywords if kw in doc.lower())
+            if score > 0:
+                keyword_docs.append((doc, score))
+        
+        # Sort by score and take top results
+        keyword_docs.sort(key=lambda x: x[1], reverse=True)
+        keyword_docs = keyword_docs[:3]
+        
+        # Combine results
+        combined_docs = semantic_docs + [doc for doc, _ in keyword_docs]
+        
+        # Remove duplicates while preserving order
+        seen = set()
+        unique_docs = []
+        for doc in combined_docs:
+            if doc.page_content not in seen:
+                seen.add(doc.page_content)
+                unique_docs.append(doc)
+        
+        # Generate response with combined context
+        context = "\n\n".join([doc.page_content for doc in unique_docs[:5]])
+        
+        response = self.llm.predict(
+            self.qa_prompt.format(context=context, question=question)
+        )
+        
+        return {
+            "answer": response,
+            "sources": unique_docs[:5]
+        }
+            </div>
+
+            <h2>Creating a Production-Ready API</h2>
+            
+            <p>Let's wrap our RAG application in a FastAPI server to make it production-ready with proper error handling, logging, and monitoring.</p>
+            
+            <div class="code-block">
+# src/main.py
+from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from typing import List, Optional, Dict
+import logging
+import time
+from datetime import datetime
+import os
+from dotenv import load_dotenv
+
+from utils.document_loader import DocumentProcessor
+from utils.text_chunker import SmartChunker
+from models.vector_store import VectorStoreManager
+from models.rag_chain import RAGApplication
+
+# Load environment variables
+load_dotenv()
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+# Initialize FastAPI app
+app = FastAPI(
+    title="RAG Application API",
+    description="Production-ready Retrieval-Augmented Generation API",
+    version="1.0.0"
+)
+
+# Configure CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Request/Response models
+class QueryRequest(BaseModel):
+    question: str
+    conversation_history: Optional[List[Dict]] = None
+    search_type: str = "semantic"  # semantic, hybrid, or mmr
+    num_results: int = 5
+
+class QueryResponse(BaseModel):
+    answer: str
+    sources: List[Dict]
+    processing_time: float
+    timestamp: str
+
+class IndexRequest(BaseModel):
+    data_path: str
+    chunk_size: Optional[int] = 1000
+    chunk_overlap: Optional[int] = 200
+
+# Global variables for application state
+rag_app = None
+vector_store_manager = None
+
+@app.on_event("startup")
+async def startup_event():
+    """Initialize RAG application on startup"""
+    global rag_app, vector_store_manager
+    
+    try:
+        logger.info("Initializing RAG application...")
+        
+        # Initialize vector store manager
+        vector_store_manager = VectorStoreManager(
+            persist_directory=os.getenv("VECTOR_DB_PATH", "./chroma_db"),
+            embedding_model=os.getenv("EMBEDDING_MODEL", "text-embedding-ada-002")
+        )
+        
+        # Try to load existing vector store
+        try:
+            vector_store_manager.load_vector_store()
+            logger.info("Loaded existing vector store")
+        except:
+            logger.info("No existing vector store found")
+        
+        # Initialize RAG application
+        rag_app = RAGApplication(
+            vector_store_manager=vector_store_manager,
+            llm_model=os.getenv("LLM_MODEL", "gpt-4"),
+            temperature=0.7
+        )
+        
+        logger.info("RAG application initialized successfully")
+        
+    except Exception as e:
+        logger.error(f"Failed to initialize RAG application: {str(e)}")
+        raise
+
+@app.get("/")
+async def root():
+    """Health check endpoint"""
+    return {
+        "status": "healthy",
+        "message": "RAG Application API is running",
+        "version": "1.0.0"
+    }
+
+@app.post("/index", response_model=Dict)
+async def index_documents(request: IndexRequest, background_tasks: BackgroundTasks):
+    """Index documents from specified path"""
+    
+    try:
+        # Initialize document processor
+        doc_processor = DocumentProcessor(request.data_path)
+        
+        # Load documents
+        documents = doc_processor.load_documents()
+        if not documents:
+            raise HTTPException(status_code=400, detail="No documents found")
+        
+        # Preprocess documents
+        documents = doc_processor.preprocess_documents(documents)
+        
+        # Initialize chunker
+        chunker = SmartChunker(
+            chunk_size=request.chunk_size,
+            chunk_overlap=request.chunk_overlap
+        )
+        
+        # Chunk documents
+        chunked_docs = chunker.chunk_documents(documents)
+        
+        # Create/update vector store
+        vector_store_manager.create_vector_store(chunked_docs)
+        
+        return {
+            "status": "success",
+            "documents_processed": len(documents),
+            "chunks_created": len(chunked_docs),
+            "message": "Documents indexed successfully"
+        }
+        
+    except Exception as e:
+        logger.error(f"Error indexing documents: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/query", response_model=QueryResponse)
+async def query_rag(request: QueryRequest):
+    """Query the RAG system"""
+    
+    if not rag_app:
+        raise HTTPException(status_code=503, detail="RAG application not initialized")
+    
+    start_time = time.time()
+    
+    try:
+        # Process query based on search type
+        if request.search_type == "hybrid":
+            result = rag_app.hybrid_search(request.question)
+        elif request.search_type == "mmr":
+            # Use MMR for diverse results
+            docs = vector_store_manager.max_marginal_relevance_search(
+                request.question, 
+                k=request.num_results
+            )
+            result = rag_app.query(request.question)
+        else:
+            # Default semantic search
+            if request.conversation_history:
+                result = rag_app.query_with_context(
+                    request.question,
+                    request.conversation_history
+                )
+            else:
+                result = rag_app.query(request.question)
+        
+        processing_time = time.time() - start_time
+        
+        return QueryResponse(
+            answer=result["answer"],
+            sources=result.get("sources", []),
+            processing_time=processing_time,
+            timestamp=datetime.now().isoformat()
+        )
+        
+    except Exception as e:
+        logger.error(f"Error processing query: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/stats")
+async def get_stats():
+    """Get system statistics"""
+    
+    if not vector_store_manager or not vector_store_manager.vector_store:
+        return {"status": "No vector store loaded"}
+    
+    collection = vector_store_manager.vector_store._collection
+    
+    return {
+        "total_documents": collection.count(),
+        "embedding_model": os.getenv("EMBEDDING_MODEL"),
+        "llm_model": os.getenv("LLM_MODEL"),
+        "vector_db_path": os.getenv("VECTOR_DB_PATH")
+    }
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000, reload=True)
+            </div>
+
+            <h2>Advanced Optimization Techniques</h2>
+            
+            <p>To achieve production-level performance, let's implement advanced optimization techniques that significantly improve speed, accuracy, and cost-efficiency.</p>
+            
+            <h3>Query Optimization and Caching</h3>
+            
+            <div class="code-block">
+# src/utils/optimization.py
+from functools import lru_cache
+import hashlib
+import redis
+import json
+from typing import Dict, List
+import numpy as np
+
+class QueryOptimizer:
+    def __init__(self, redis_host='localhost', redis_port=6379):
+        self.redis_client = redis.Redis(
+            host=redis_host,
+            port=redis_port,
+            decode_responses=True
+        )
+        self.cache_ttl = 3600  # 1 hour
+        
+    def get_cache_key(self, query: str, search_type: str) -> str:
+        """Generate cache key for query"""
+        query_hash = hashlib.md5(
+            f"{query}_{search_type}".encode()
+        ).hexdigest()
+        return f"rag_cache:{query_hash}"
+    
+    def get_cached_response(self, query: str, search_type: str) -> Dict:
+        """Retrieve cached response if available"""
+        cache_key = self.get_cache_key(query, search_type)
+        cached = self.redis_client.get(cache_key)
+        
+        if cached:
+            return json.loads(cached)
+        return None
+    
+    def cache_response(
+        self, 
+        query: str, 
+        search_type: str, 
+        response: Dict
+    ):
+        """Cache response for future use"""
+        cache_key = self.get_cache_key(query, search_type)
+        self.redis_client.setex(
+            cache_key,
+            self.cache_ttl,
+            json.dumps(response)
+        )
+    
+    def optimize_query(self, query: str) -> str:
+        """Optimize query for better retrieval"""
+        
+        # Remove stop words for better semantic matching
+        stop_words = {'the', 'is', 'at', 'which', 'on', 'a', 'an'}
+        words = query.lower().split()
+        optimized = ' '.join([w for w in words if w not in stop_words])
+        
+        # Expand acronyms (simplified example)
+        acronym_map = {
+            'ai': 'artificial intelligence',
+            'ml': 'machine learning',
+            'nlp': 'natural language processing'
+        }
+        
+        for acronym, expansion in acronym_map.items():
+            if acronym in optimized:
+                optimized = optimized.replace(acronym, expansion)
+        
+        return optimized
+    
+    def rerank_results(
+        self, 
+        query: str, 
+        documents: List[Dict],
+        rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    ) -> List[Dict]:
+        """Rerank results using cross-encoder for better relevance"""
+        
+        from sentence_transformers import CrossEncoder
+        
+        model = CrossEncoder(rerank_model)
+        
+        # Prepare pairs for reranking
+        pairs = [[query, doc['content']] for doc in documents]
+        
+        # Get scores
+        scores = model.predict(pairs)
+        
+        # Sort documents by score
+        scored_docs = list(zip(documents, scores))
+        scored_docs.sort(key=lambda x: x[1], reverse=True)
+        
+        return [doc for doc, score in scored_docs]
+            </div>
+
+            <h3>Evaluation and Monitoring</h3>
+            
+            <p>A production RAG system needs robust evaluation and monitoring to ensure quality and performance.</p>
+            
+            <div class="code-block">
+# src/utils/evaluation.py
+from typing import List, Dict
+import numpy as np
+from sklearn.metrics.pairwise import cosine_similarity
+import logging
+
+class RAGEvaluator:
+    def __init__(self, embedding_model):
+        self.embedding_model = embedding_model
+        self.metrics_history = []
+        
+    def evaluate_retrieval_quality(
+        self, 
+        query: str, 
+        retrieved_docs: List[str],
+        ground_truth_docs: List[str]
+    ) -> Dict:
+        """Evaluate retrieval quality metrics"""
+        
+        # Calculate precision
+        retrieved_set = set(retrieved_docs)
+        truth_set = set(ground_truth_docs)
+        
+        if len(retrieved_set) == 0:
+            precision = 0
+        else:
+            precision = len(retrieved_set & truth_set) / len(retrieved_set)
+        
+        # Calculate recall
+        if len(truth_set) == 0:
+            recall = 0
+        else:
+            recall = len(retrieved_set & truth_set) / len(truth_set)
+        
+        # Calculate F1 score
+        if precision + recall == 0:
+            f1 = 0
+        else:
+            f1 = 2 * (precision * recall) / (precision + recall)
+        
+        return {
+            "precision": precision,
+            "recall": recall,
+            "f1_score": f1
+        }
+    
+    def evaluate_answer_quality(
+        self,
+        question: str,
+        generated_answer: str,
+        reference_answer: str
+    ) -> Dict:
+        """Evaluate generated answer quality"""
+        
+        # Semantic similarity
+        question_embedding = self.embedding_model.embed_query(question)
+        answer_embedding = self.embedding_model.embed_query(generated_answer)
+        reference_embedding = self.embedding_model.embed_query(reference_answer)
+        
+        # Calculate similarities
+        answer_relevance = cosine_similarity(
+            [question_embedding], 
+            [answer_embedding]
+        )[0][0]
+        
+        answer_similarity = cosine_similarity(
+            [answer_embedding], 
+            [reference_embedding]
+        )[0][0]
+        
+        # Length ratio (brevity/verbosity check)
+        length_ratio = len(generated_answer) / len(reference_answer)
+        
+        return {
+            "answer_relevance": float(answer_relevance),
+            "answer_similarity": float(answer_similarity),
+            "length_ratio": float(length_ratio),
+            "quality_score": float((answer_relevance + answer_similarity) / 2)
+        }
+    
+    def log_metrics(self, metrics: Dict):
+        """Log metrics for monitoring"""
+        
+        self.metrics_history.append({
+            "timestamp": datetime.now().isoformat(),
+            **metrics
+        })
+        
+        # Log to monitoring system
+        logging.info(f"RAG Metrics: {metrics}")
+        
+        # Alert if quality drops
+        if metrics.get("quality_score", 1) < 0.7:
+            logging.warning(f"Low quality score detected: {metrics}")
+            </div>
+
+            <h2>Best Practices and Common Pitfalls</h2>
+            
+            <p>After building numerous RAG applications, certain patterns emerge for success and failure. Here are crucial best practices and pitfalls to avoid:</p>
+            
+            <h3>Best Practices</h3>
+            
+            <p><strong>1. Chunk Size Optimization:</strong> Experiment with different chunk sizes for your specific use case. Technical documentation might benefit from larger chunks (1500-2000 tokens), while FAQ systems work better with smaller chunks (500-800 tokens).</p>
+            
+            <p><strong>2. Metadata Enrichment:</strong> Always include rich metadata with your chunks – source file, creation date, section headers, page numbers. This enables filtered searches and better source attribution.</p>
+            
+            <p><strong>3. Hybrid Search Strategies:</strong> Combine semantic search with keyword search. Semantic search excels at understanding context, while keyword search ensures specific terms aren't missed.</p>
+            
+            <p><strong>4. Regular Reindexing:</strong> Schedule regular reindexing to incorporate new documents and remove outdated information. Implement incremental indexing for efficiency.</p>
+            
+            <p><strong>5. Prompt Engineering:</strong> Invest time in crafting prompts that guide the LLM to use retrieved context effectively. Include instructions for handling missing information and citing sources.</p>
+            
+            <h3>Common Pitfalls to Avoid</h3>
+            
+            <p><strong>1. Overlooking Data Quality:</strong> RAG is only as good as your data. Clean, well-structured documents produce dramatically better results than poorly formatted content.</p>
+            
+            <p><strong>2. Ignoring Token Limits:</strong> Always account for token limits when retrieving context. Implement smart truncation that preserves the most relevant information.</p>
+            
+            <p><strong>3. Static Chunk Boundaries:</strong> Don't split text arbitrarily. Preserve semantic boundaries like paragraphs, sections, or sentences to maintain context.</p>
+            
+            <p><strong>4. Neglecting Evaluation:</strong> Implement comprehensive evaluation metrics from day one. Monitor retrieval quality, answer accuracy, and user satisfaction continuously.</p>
+            
+            <p><strong>5. Over-relying on Default Settings:</strong> Default embedding models and retrieval parameters rarely optimal for specific use cases. Experiment and optimize for your domain.</p>
+
+            <blockquote>
+                "The difference between a mediocre RAG system and an excellent one lies not in the technology stack, but in the attention to detail in data preparation, retrieval optimization, and continuous refinement based on user feedback." - RAG System Architect at Fortune 500 Company
+            </blockquote>
+
+            <h2>Scaling and Production Deployment</h2>
+            
+            <p>Taking your RAG application from prototype to production requires addressing scale, reliability, and performance concerns.</p>
+            
+            <h3>Infrastructure Considerations</h3>
+            
+            <ul>
+                <li><strong>Vector Database Selection:</strong> For production, consider Pinecone, Weaviate, or Qdrant for better performance and scalability than ChromaDB</li>
+                <li><strong>Load Balancing:</strong> Implement multiple RAG instances behind a load balancer for high availability</li>
+                <li><strong>Caching Strategy:</strong> Use Redis or Memcached for response caching and embedding caching</li>
+                <li><strong>Monitoring:</strong> Implement comprehensive monitoring with tools like Prometheus and Grafana</li>
+                <li><strong>Cost Optimization:</strong> Use smaller models for initial retrieval and larger models only for final generation</li>
+            </ul>
+            
+            <h3>Security and Privacy</h3>
+            
+            <ul>
+                <li>Implement authentication and authorization for API endpoints</li>
+                <li>Encrypt sensitive documents before indexing</li>
+                <li>Use private deployment of LLMs for sensitive data</li>
+                <li>Implement audit logging for compliance</li>
+                <li>Regular security assessments of the entire pipeline</li>
+            </ul>
+
+            <h2>Future Enhancements and Advanced Techniques</h2>
+            
+            <p>The RAG ecosystem continues to evolve rapidly. Here are cutting-edge techniques to consider for future enhancements:</p>
+            
+            <h3>Advanced Retrieval Methods</h3>
+            
+            <p><strong>HyDE (Hypothetical Document Embeddings):</strong> Generate hypothetical answers to queries and use them for retrieval, often improving relevance for complex questions.</p>
+            
+            <p><strong>Multi-Vector Retrieval:</strong> Store multiple embeddings per chunk (summary, keywords, full text) and retrieve using different strategies based on query type.</p>
+            
+            <p><strong>Iterative Retrieval:</strong> Use initial results to refine queries and retrieve additional relevant documents in multiple rounds.</p>
+            
+            <h3>Context Compression</h3>
+            
+            <p>Implement intelligent context compression to fit more relevant information within token limits. Use extractive summarization or selective inclusion based on relevance scores.</p>
+            
+            <h3>Active Learning</h3>
+            
+            <p>Implement feedback loops where user interactions improve the system. Track which retrieved documents lead to satisfactory answers and adjust retrieval accordingly.</p>
+
+            <h2>Conclusion</h2>
+            
+            <p>Building a production-ready RAG application requires careful attention to every component of the pipeline – from document processing and chunking to retrieval optimization and response generation. The system we've built in this tutorial provides a solid foundation that can be extended and customized for specific use cases.</p>
+            
+            <p>Remember that RAG is not a set-it-and-forget-it solution. Continuous monitoring, evaluation, and refinement based on real-world usage patterns are essential for maintaining and improving system performance. Start with the basic implementation, measure everything, and iteratively improve based on data.</p>
+            
+            <p>The combination of retrieval and generation opens up possibilities limited only by the quality of your data and the creativity of your implementation. Whether you're building a customer support system, a research assistant, or a knowledge management tool, RAG provides the framework to create AI applications that are both powerful and grounded in your specific data.</p>
+
+            <!-- Author Section -->
+            <div class="author-section">
+                <img src="https://images.unsplash.com/photo-1556157382-97eda2f9e2bf?w=150&h=150&fit=crop" alt="David Kim" class="author-avatar">
+                <div class="author-info">
+                    <h4>David Kim</h4>
+                    <p class="author-bio">David is a senior ML engineer specializing in NLP and information retrieval systems. He has implemented RAG solutions for Fortune 500 companies and contributes to open-source LLM projects. His focus is on making AI systems more reliable and production-ready.</p>
+                </div>
+            </div>
+
+            <!-- Share Section -->
+            <div class="share-section">
+                <h4>Share this article</h4>
+                <div class="share-buttons">
+                    <a href="#" class="share-btn share-twitter"><i class="fab fa-twitter"></i></a>
+                    <a href="#" class="share-btn share-facebook"><i class="fab fa-facebook-f"></i></a>
+                    <a href="#" class="share-btn share-linkedin"><i class="fab fa-linkedin-in"></i></a>
+                    <a href="#" class="share-btn share-reddit"><i class="fab fa-reddit"></i></a>
+                </div>
+            </div>
+        </div>
+    </article>
+
+    <!-- Related Articles -->
+    <section class="related-articles">
+        <h2>Related Articles</h2>
+        <div class="related-grid">
+            <a href="article-3.html" class="related-card">
+                <img src="https://images.unsplash.com/photo-1555949963-aa79dcee981c?w=400&h=200&fit=crop" alt="Machine Learning" class="related-image">
+                <div class="related-content">
+                    <h3 class="related-title">Machine Learning for Beginners</h3>
+                    <p class="related-excerpt">Start your machine learning journey with this comprehensive guide...</p>
+                </div>
+            </a>
+            <a href="article-9.html" class="related-card">
+                <img src="https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=400&h=200&fit=crop" alt="Cloud Platforms" class="related-image">
+                <div class="related-content">
+                    <h3 class="related-title">Comparing Cloud AI Platforms</h3>
+                    <p class="related-excerpt">Detailed comparison of major cloud AI platforms...</p>
+                </div>
+            </a>
+            <a href="article-1.html" class="related-card">
+                <img src="https://images.unsplash.com/photo-1677442136019-21780ecad995?w=400&h=200&fit=crop" alt="AI Comparison" class="related-image">
+                <div class="related-content">
+                    <h3 class="related-title">ChatGPT vs Claude</h3>
+                    <p class="related-excerpt">Comprehensive comparison of leading AI assistants...</p>
+                </div>
+            </a>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-section">
+                    <h3>Getquickai</h3>
+                    <p>Your trusted source for AI technology insights and product reviews.</p>
+                    <div class="footer-social">
+                        <a href="#"><i class="fab fa-twitter"></i></a>
+                        <a href="#"><i class="fab fa-facebook"></i></a>
+                        <a href="#"><i class="fab fa-linkedin"></i></a>
+                        <a href="#"><i class="fab fa-github"></i></a>
+                    </div>
+                </div>
+                <div class="footer-section">
+                    <h4>Quick Links</h4>
+                    <ul>
+                        <li><a href="index.html">Home</a></li>
+                        <li><a href="index.html#blog">Blog</a></li>
+                        <li><a href="index.html#products">Products</a></li>
+                        <li><a href="index.html#contact">Contact</a></li>
+                    </ul>
+                </div>
+                <div class="footer-section">
+                    <h4>Categories</h4>
+                    <ul>
+                        <li><a href="#">AI Tools</a></li>
+                        <li><a href="#">Platform Reviews</a></li>
+                        <li><a href="#">Tutorials</a></li>
+                        <li><a href="#">Industry News</a></li>
+                    </ul>
+                </div>
+                <div class="footer-section">
+                    <h4>Follow Us</h4>
+                    <p>Stay updated with the latest AI news</p>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2025 Getquickai. All rights reserved.</p>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
